@@ -30,10 +30,14 @@
   .half { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .stat .num { font-size:46px; }
   .low, .high { color:var(--warn); } .ok { color:var(--go); }
-  #turn { text-align:center; font-size:34px; font-weight:700; }
+  #turn { text-align:center; font-size:clamp(24px, 7.4vw, 34px); font-weight:700; white-space:nowrap; }
   #knob { grid-template-columns:64px 1fr 64px; align-items:center; } #knob button { font-size:30px; min-height:64px; padding:0; }
   #knob.change { border-color:var(--warn); } #knob.change #turn { color:var(--warn); }
   .bar { background:var(--warn); color:#201700; font-weight:700; border-radius:10px; padding:8px 12px; }
+  /* Garmin's zone colours: grey, blue, green, orange, red */
+  #hrTile[data-zone] { color:#0b0d0f; border-color:transparent; } #hrTile[data-zone] .dim { color:inherit; }
+  #hrTile[data-zone="1"] { background:#a9b0b6; } #hrTile[data-zone="2"] { background:#4aa8ff; } #hrTile[data-zone="3"] { background:#5ccb5f; }
+  #hrTile[data-zone="4"] { background:#ff9d2e; } #hrTile[data-zone="5"] { background:#ff6459; }
   #learned { white-space:pre-line; }
   .err { color:var(--stop); white-space:pre-line; }
   [hidden] { display:none !important; }
@@ -89,7 +93,7 @@
     </div>
     <div class="half">
       <div class="card stat"><div class="dim">Cadence</div><div id="cad" class="num">--</div><div id="cadRange" class="dim"></div></div>
-      <div class="card stat"><div class="dim">Heart rate</div><div id="hr" class="num">--</div><div id="hrRange" class="dim"></div></div>
+      <div class="card stat" id="hrTile"><div class="dim" id="hrLabel">Heart rate</div><div id="hr" class="num">--</div><div id="hrRange" class="dim"></div></div>
     </div>
     <div class="row"><p>Est. watts <strong id="watts" class="num">--</strong></p><p id="next" class="dim" style="flex:2;text-align:right"></p></div>
     <div class="row"><button id="pause" class="primary">Pause</button><button id="skip">Skip</button><button id="stop">Stop</button></div>
@@ -219,6 +223,11 @@ const Core = (() => {
     return n.length === count && n.every((x, i) => Number.isInteger(x) && x >= lo && x <= hi && (!rising || !i || x > n[i - 1])) ? n : null;
   }
   const hrRange = (hr, zones) => Array.isArray(hr) ? hr : hr && zones ? [zones[+hr[1] - 1], zones[+hr[1]]] : null;
+  const zoneOf = (bpm, zones) => { // 1 to 5, or null below Z1; anything over the maximum is still Z5
+    if (bpm == null || !zones) return null;
+    const n = zones.slice(0, 5).filter(start => bpm >= start).length;
+    return n || null;
+  };
   const presets = ([easy, z2, tempo, hard]) => [
     { name: 'Z2, 45 min', steps: [
       { type: 'warmup', duration: '5:00', resistance: easy, hr: 'Z1' },
@@ -302,7 +311,7 @@ The session I want: `;
   const mean = (samples, k) => { const v = samples.map(s => s[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
   const summary = ride => ({ time: clock(ride.run.total / 1000), cadence: mean(ride.samples, 2), watts: mean(ride.samples, 5), hr: mean(ride.samples, 6) });
 
-  return { INIT, keepalive, nextCounter, frame, parse, parseHeartRate, watts, TYPES, seconds, clock, validate, readSession, flatten, duration, newRun, advance, skip, target, numbers, hrRange, presets, prompt, summary, guide, learn, startLevels };
+  return { INIT, keepalive, nextCounter, frame, parse, parseHeartRate, watts, TYPES, seconds, clock, validate, readSession, flatten, duration, newRun, advance, skip, target, numbers, hrRange, zoneOf, presets, prompt, summary, guide, learn, startLevels };
 })();
 </script>
 
@@ -619,8 +628,11 @@ function paint() {
   const cadence = b?.live && Date.now() - b.seenAt < 4000 ? b.cadence : null, hr = Core.hrRange(step.hr, zones);
   text('cad', cadence ?? '--'); range('cad', cadence, step.cadence);
   text('cadRange', step.cadence ? step.cadence.join('–') : '');
-  text('hr', bpm ?? '--'); range('hr', bpm, hr);
-  text('hrRange', hr ? hr.join('–') : typeof step.hr === 'string' ? step.hr : '');
+  text('hr', bpm ?? '--');
+  const zone = Core.zoneOf(bpm, zones);
+  if (zone) $('hrTile').dataset.zone = zone; else delete $('hrTile').dataset.zone;
+  text('hrLabel', zone ? `Heart rate · Z${zone}` : 'Heart rate');
+  text('hrRange', hr ? (bpm == null ? '' : bpm < hr[0] ? '↑ ' : bpm > hr[1] ? '↓ ' : '✓ ') + hr.join('–') : typeof step.hr === 'string' ? step.hr : '');
   text('watts', Core.watts(level, cadence) ?? '--');
   const nextLevel = next && Core.target(next, ride.adjust);
   text('next', next ? `Next: ${Core.TYPES[next.type]} ${Core.clock(next.seconds)}${nextLevel == null ? '' : `, level ${nextLevel}`}` : 'Last step');
