@@ -425,6 +425,22 @@ $('copy').onclick = async () => {
 };
 setInterval(() => { if (S) render(S); }, 500);
 
+// ---- Keep the screen on, from the first tap until the page closes ----
+let awake = false;
+async function keepAwake() {
+  awake = true;
+  const done = [];
+  // Bluefy's own method; true = stay awake. Not documented, so the log shows which route worked.
+  try { if (navigator.bluetooth?.setScreenDimEnabled) { await navigator.bluetooth.setScreenDimEnabled(true); done.push('bluefy ok'); } }
+  catch (e) { done.push('bluefy failed: ' + e.message); }
+  try { if (navigator.wakeLock) { await navigator.wakeLock.request('screen'); done.push('wake lock ok'); } }
+  catch (e) { done.push('wake lock failed: ' + e.message); }
+  log('--', 'keep awake: ' + (done.join(', ') || 'not supported'));
+}
+document.addEventListener('click', () => { if (!awake) keepAwake(); }, true);
+document.addEventListener('visibilitychange', () => { if (awake && document.visibilityState === 'visible') keepAwake(); });
+addEventListener('pagehide', () => { try { navigator.bluetooth?.setScreenDimEnabled?.(false); } catch {} });
+
 // What this browser offers. Useful for steps 2 to 4, so it goes in the log you send back.
 log('--', 'browser: ' + JSON.stringify({ bluetooth: !!navigator.bluetooth, secure: isSecureContext, wakeLock: 'wakeLock' in navigator,
   dimApi: !!navigator.bluetooth?.setScreenDimEnabled, share: !!navigator.share,
