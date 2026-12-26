@@ -38,6 +38,7 @@
   #hrTile[data-zone] { color:#0b0d0f; border-color:transparent; } #hrTile[data-zone] .dim { color:inherit; }
   #hrTile[data-zone="1"] { background:#a9b0b6; } #hrTile[data-zone="2"] { background:#4aa8ff; } #hrTile[data-zone="3"] { background:#5ccb5f; }
   #hrTile[data-zone="4"] { background:#ff9d2e; } #hrTile[data-zone="5"] { background:#ff6459; }
+  .row > button.small { padding:10px 6px; flex:0 0 68px; }
   #learned { white-space:pre-line; }
   .err { color:var(--stop); white-space:pre-line; }
   [hidden] { display:none !important; }
@@ -61,7 +62,7 @@
     <div class="card" id="ridesCard" hidden><h2>Saved rides</h2><div id="rides" class="list"></div></div>
     <div class="row"><button id="openSettings">Settings</button><button id="simulate">Simulated bike</button></div>
     <p id="homeMsg" class="err" role="alert"></p>
-    <p class="dim">Version 2</p>
+    <p class="dim">Version 3</p>
   </section>
 
   <section id="paste" hidden>
@@ -321,6 +322,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uuid = n => `0bf669f${n}-45f2-11e7-9598-0800200c9a66`;
 const withTimeout = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(what + ' timed out')), ms); })]).finally(() => clearTimeout(t)); };
 
+// ---- Connection log, saved inside each ride so problems can be looked at later ----
+let events = [];
+const note = t => { events.push(`${new Date().toISOString().slice(0, 19)} ${t}`); if (events.length > 300) events.shift(); };
+
 // ---- Storage ----
 const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem('ride.' + key)) ?? fallback; } catch { return fallback; } },
@@ -391,6 +396,7 @@ async function bringUp(b) {
   b.link = link; b.live = true; b.queue = Promise.resolve();
   await b.start?.(b);
   if (!b.live) throw new Error('it disconnected');
+  note(`${b.name} connected`);
 }
 async function startBike(b) {
   for (const x of Core.INIT) { await send(b, x); await sleep(250); }
@@ -402,6 +408,7 @@ function dropped(b) {
   clearInterval(b.poll);
   if (b.ended || !b.live) return;
   b.live = false;
+  note(`${b.name} lost`);
   paint();
   reconnect(b);
 }
@@ -411,7 +418,7 @@ async function reconnect(b) {
   for (let wait = 1000; !b.ended && !b.live; wait = Math.min(wait * 2, 10000)) {
     await sleep(wait);
     if (b.ended) break;
-    try { await bringUp(b); } catch { b.live = false; clearInterval(b.poll); b.link?.close(); }
+    try { await bringUp(b); } catch (e) { note(`${b.name} retry failed: ${e.message}`); b.live = false; clearInterval(b.poll); b.link?.close(); }
     paint();
   }
   b.retrying = false;
@@ -419,7 +426,7 @@ async function reconnect(b) {
 async function connect(sim) {
   if (bike) return disconnect();
   $('connect').disabled = $('simulate').disabled = true;
-  const b = Object.assign(peripheral(sim, onFrame, startBike), { cadence: null, level: null, turns: null, counter: 1 });
+  const b = Object.assign(peripheral(sim, onFrame, startBike), { name: 'bike', cadence: null, level: null, turns: null, counter: 1 });
   try {
     if (sim) { b.open = async receive => openSimulated(receive); if (!strap) connectStrap(true); }
     else {
@@ -431,6 +438,7 @@ async function connect(sim) {
     $('connect').disabled = false;
     await bringUp(b);
   } catch (e) {
+    note(`bike: ${e.message}`);
     if (!b.retrying && !b.ended) { // otherwise reconnect() or disconnect() has it in hand
       disconnect(); release(b);
       message = e.name === 'NotFoundError' ? 'No bike chosen. Pedal to wake it and try again.' : 'Could not connect: ' + e.message;
@@ -452,7 +460,7 @@ function onHeartRate(b, bytes) { b.bpm = Core.parseHeartRate(bytes); b.seenAt = 
 async function connectStrap(sim) {
   if (strap) { release(strap); strap = null; hrMessage = 'Not connected'; return paint(); }
   $('connectHr').disabled = true;
-  const b = Object.assign(peripheral(sim, onHeartRate), { bpm: null });
+  const b = Object.assign(peripheral(sim, onHeartRate), { name: 'strap', bpm: null });
   try {
     if (sim) b.open = async receive => { let v = 95; const t = setInterval(() => { v += ((85 + (bike?.level ?? 0) * 3.5) - v) / 20; receive([0, Math.round(v)]); }, 1000); return { close: () => clearInterval(t) }; };
     else {
@@ -464,6 +472,7 @@ async function connectStrap(sim) {
     $('connectHr').disabled = false;
     await bringUp(b);
   } catch (e) {
+    note(`strap: ${e.message}`);
     if (!b.retrying && !b.ended) {
       release(b); strap = null;
       hrMessage = e.name === 'NotFoundError' ? 'No strap chosen. Wear it with damp pads and try again.' : 'Could not connect: ' + e.message;
@@ -489,7 +498,7 @@ function archive(r) {
 function begin(session) {
   const old = store.get('current', null);
   if (old && !archive(old)) { $('homeMsg').textContent = FULL; return; } // never overwrite an unfinished ride
-  ride = { v: 1, name: session.name, start: Date.now(), steps: Core.flatten(session), run: Core.newRun(), adjust: {}, samples: [] };
+  ride = { v: 1, name: session.name, start: Date.now(), steps: Core.flatten(session), run: Core.newRun(), adjust: {}, samples: [], events };
   startClock();
 }
 function startClock() {
@@ -579,9 +588,20 @@ function twice(b, act) { // needs a second tap within 3 seconds
     b.textContent = 'Sure?'; b.classList.add('arm'); timer = setTimeout(reset, 3000);
   };
 }
-function removable(main, act) {
+function removable(main, act, ...more) {
   const row = document.createElement('div'), x = button('Delete'); row.className = 'row';
-  main.style.flex = '3'; twice(x, act); row.append(main, x); return row;
+  for (const b of [...more, x]) b.classList.add('small');
+  twice(x, act); row.append(main, ...more, x); return row;
+}
+async function share(r) {
+  const day = new Date(r.start - new Date(r.start).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[T:]/g, '-');
+  const body = JSON.stringify({ ...r, zones, columns: ['unix', 'step', 'cadence', 'level', 'turns', 'watts_estimated', 'hr'] });
+  const files = [new File([body], `ride-${day}.json`, { type: 'application/json' })];
+  try {
+    if (navigator.canShare?.({ files })) return await navigator.share({ files });
+    await navigator.clipboard.writeText(body);
+    $('homeMsg').textContent = 'Sharing is not available here, so the ride was copied instead.';
+  } catch (e) { if (e.name !== 'AbortError') $('homeMsg').textContent = 'Could not share: ' + e.message; }
 }
 function home() {
   const rides = store.get('index', []).map(k => [k, store.get(k, null)]).filter(r => r[1]).reverse();
@@ -596,7 +616,7 @@ function home() {
     const d = document.createElement('div'), s = document.createElement('div');
     s.className = 'dim'; s.textContent = `${new Date(r.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · ${line(r)}`;
     d.append(r.name, s);
-    return removable(d, () => { store.remove(k); store.set('index', store.get('index', []).filter(x => x !== k)); home(); });
+    return removable(d, () => { store.remove(k); store.set('index', store.get('index', []).filter(x => x !== k)); home(); }, button('Share', '', () => share(r)));
   }));
   const old = store.get('current', null);
   $('resumeCard').hidden = !old;
@@ -664,7 +684,10 @@ function shift(by) { // moves the target from where it is now, for every step of
 }
 const nudge = by => { shift(by); paint(); };
 $('up').onclick = () => nudge(1); $('down').onclick = () => nudge(-1);
-$('resume').onclick = () => { ride = store.get('current', null); if (ride) startClock(); else home(); };
+$('resume').onclick = () => {
+  ride = store.get('current', null); if (!ride) return home();
+  events = ride.events = [...(ride.events ?? []), ...events]; note('ride resumed'); startClock();
+};
 $('finishOld').onclick = () => { ride = store.get('current', null); if (ride) finish(); else home(); };
 document.querySelectorAll('[data-home]').forEach(b => { b.onclick = () => view('home'); });
 $('openPaste').onclick = () => { $('json').value = ''; $('pasteErr').textContent = ''; text('copyPrompt', 'Copy prompt for Claude'); view('paste'); };
@@ -696,11 +719,13 @@ $('saveSettings').onclick = () => {
 let awake = false;
 async function keepAwake() {
   awake = true;
-  try { await navigator.bluetooth?.setScreenDimEnabled?.(true); } catch {} // Bluefy's own method
-  try { await navigator.wakeLock?.request('screen'); } catch {}
+  // Bluefy's own method first, then the standard one
+  try { if (navigator.bluetooth?.setScreenDimEnabled) { await navigator.bluetooth.setScreenDimEnabled(true); note('screen: bluefy ok'); } } catch (e) { note('screen: bluefy ' + e.message); }
+  try { if (navigator.wakeLock) { await navigator.wakeLock.request('screen'); note('screen: wake lock ok'); } } catch (e) { note('screen: wake lock ' + e.message); }
 }
 document.addEventListener('click', () => { if (!awake) keepAwake(); }, true);
 document.addEventListener('visibilitychange', () => {
+  note('page ' + document.visibilityState);
   if (document.visibilityState === 'visible') { if (awake) keepAwake(); audio?.resume(); tick(); }
   else if (ride) saveCurrent();
 });
