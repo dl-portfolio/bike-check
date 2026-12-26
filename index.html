@@ -62,7 +62,7 @@
     <div class="card" id="ridesCard" hidden><h2>Saved rides</h2><div id="rides" class="list"></div></div>
     <div class="row"><button id="openSettings">Settings</button><button id="simulate">Simulated bike</button></div>
     <p id="homeMsg" class="err" role="alert"></p>
-    <p class="dim">Version 3</p>
+    <p class="dim">Version 4</p>
   </section>
 
   <section id="paste" hidden>
@@ -333,7 +333,7 @@ const store = {
   remove(key) { try { localStorage.removeItem('ride.' + key); } catch {} },
 };
 const FULL = 'Phone storage is full. Delete an old ride first.';
-let levels = store.get('levels', [10, 16, 19, 21]), zones = store.get('zones', null), guided = store.get('guided', true), learned = {};
+let levels = store.get('levels', [10, 16, 19, 21]), zones = store.get('zones', null), guided = store.get('guided', true), learned = {}, pushed = store.get('pushed', []);
 const startLevels = () => Core.startLevels(levels, learned);
 
 // ---- Bike ----
@@ -609,6 +609,7 @@ function home() {
   const mine = store.get('sessions', []), minutes = s => Math.round(Core.duration(Core.flatten(s)) / 60) + ' min';
   $('homeMsg').textContent = '';
   $('sessions').replaceChildren(
+    ...pushed.map(s => button(s.name, `${minutes(s)} · from Claude`, () => begin(s))),
     ...Core.presets(startLevels()).map((s, i) => button(s.name, `${minutes(s)} · level ${startLevels()[i + 1]}${learned['Z' + (i + 2)] ? ' (learned)' : ''}`, () => begin(s))),
     ...mine.map((s, i) => removable(button(s.name, minutes(s), () => begin(s)), () => { store.set('sessions', mine.filter((_, j) => j !== i)); home(); })));
   $('ridesCard').hidden = !rides.length;
@@ -621,6 +622,17 @@ function home() {
   const old = store.get('current', null);
   $('resumeCard').hidden = !old;
   if (old) $('resumeText').textContent = `${old.name} · ${line(old)}`;
+}
+// Sessions published next to this page. Offline, the last ones loaded stay in the list.
+async function loadPushed() {
+  try {
+    const reply = await fetch('sessions.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!reply.ok) return;
+    const list = await reply.json();
+    pushed = Array.isArray(list) ? list.filter(s => !Core.validate(s).length) : [];
+    store.set('pushed', pushed);
+    if (screen === 'home') home();
+  } catch {}
 }
 function paint() {
   const b = bike;
@@ -726,7 +738,7 @@ async function keepAwake() {
 document.addEventListener('click', () => { if (!awake) keepAwake(); }, true);
 document.addEventListener('visibilitychange', () => {
   note('page ' + document.visibilityState);
-  if (document.visibilityState === 'visible') { if (awake) keepAwake(); audio?.resume(); tick(); }
+  if (document.visibilityState === 'visible') { if (awake) keepAwake(); audio?.resume(); tick(); loadPushed(); }
   else if (ride) saveCurrent();
 });
 addEventListener('pagehide', () => { if (ride) saveCurrent(); try { navigator.bluetooth?.setScreenDimEnabled?.(false); } catch {} });
@@ -734,6 +746,7 @@ addEventListener('pagehide', () => { if (ride) saveCurrent(); try { navigator.bl
 setInterval(tick, 250);
 if (!navigator.bluetooth) { $('connect').disabled = $('connectHr').disabled = true; message = 'Open this page in Bluefy to connect.'; }
 view('home');
+loadPushed();
 </script>
 </body>
 </html>
