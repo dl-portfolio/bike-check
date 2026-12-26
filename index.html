@@ -3,453 +3,700 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bike check</title>
+<title>Ride</title>
 <style>
   :root { color-scheme: dark; --bg:#0f1214; --card:#1a1f23; --line:#2d353b; --text:#f2f5f7; --dim:#a3afb8;
           --go:#4fd18b; --warn:#ffc857; --stop:#ff7b72; --act:#8ec5ff; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 -apple-system, system-ui, sans-serif;
-         padding: max(16px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom)); }
-  main { max-width:560px; margin:0 auto; display:grid; gap:14px; }
-  h1 { font-size:24px; margin:0; }
-  h2 { font-size:18px; margin:0 0 8px; }
-  p { margin:0 0 10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.4 -apple-system, system-ui, sans-serif;
+         padding:max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  main { max-width:560px; margin:0 auto; }
+  main > section { display:grid; gap:12px; }
+  h1 { font-size:24px; margin:0; } h2 { font-size:18px; margin:0; } p { margin:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; display:grid; gap:10px; }
   .dim { color:var(--dim); font-size:15px; }
-  .row { display:flex; flex-wrap:wrap; gap:10px; }
-  button, select { font:inherit; min-height:48px; border-radius:10px; border:1px solid var(--line);
-                   background:#252c32; color:var(--text); padding:10px 16px; }
-  button { flex:1 1 auto; font-weight:600; }
+  .row { display:flex; gap:10px; align-items:center; } .row > * { flex:1 1 0; min-width:0; }
+  .list { display:grid; gap:10px; }
+  button, input, textarea { font:inherit; color:var(--text); background:#252c32; border:1px solid var(--line); border-radius:12px; min-height:48px; padding:10px 14px; width:100%; }
+  button { font-weight:600; touch-action:manipulation; }
   button.primary { background:var(--act); border-color:var(--act); color:#08131d; }
+  button.arm { background:var(--stop); border-color:var(--stop); color:#200604; }
+  button.session { text-align:left; } button.session span { display:block; font-weight:400; }
   button:disabled { opacity:.4; }
-  button:focus-visible, select:focus-visible { outline:3px solid var(--act); outline-offset:2px; }
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  .big { font-size:68px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
-  .mid { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .verdict b { display:block; font-size:21px; margin-bottom:4px; }
-  .good b { color:var(--go); } .warn b { color:var(--warn); } .bad b { color:var(--stop); }
-  .sim { background:var(--warn); color:#201700; font-weight:700; border-radius:10px; padding:10px 14px; }
-  #log { width:100%; height:240px; background:#0a0d0f; color:#cfd8de; border:1px solid var(--line); border-radius:10px;
-         font:12px/1.5 ui-monospace, Menlo, monospace; padding:10px; white-space:pre; overflow:auto; }
+  :is(button, input, textarea):focus-visible { outline:3px solid var(--act); outline-offset:2px; }
+  textarea { min-height:180px; font:14px/1.45 ui-monospace, Menlo, monospace; }
+  .num { font-variant-numeric:tabular-nums; font-weight:700; line-height:1; }
+  #left { font-size:clamp(84px, 27vw, 130px); text-align:center; }
+  .half { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat .num { font-size:46px; }
+  .low, .high { color:var(--warn); } .ok { color:var(--go); }
+  #turn { text-align:center; font-size:34px; font-weight:700; }
+  #knob { grid-template-columns:64px 1fr 64px; align-items:center; } #knob button { font-size:30px; min-height:64px; padding:0; }
+  #knob.change { border-color:var(--warn); } #knob.change #turn { color:var(--warn); }
+  .bar { background:var(--warn); color:#201700; font-weight:700; border-radius:10px; padding:8px 12px; }
+  #learned { white-space:pre-line; }
+  .err { color:var(--stop); white-space:pre-line; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Bike check</h1>
-  <div id="simBanner" class="sim" hidden>SIMULATED BIKE</div>
-
-  <section class="card">
-    <h2>1. Connect</h2>
-    <div class="row">
+  <section id="home">
+    <h1>Ride</h1>
+    <div class="card">
       <button id="connect" class="primary">Connect to bike</button>
-      <button id="disconnect" hidden>Disconnect</button>
+      <p id="status" class="dim" role="status">Not connected</p>
+      <button id="connectHr">Connect heart rate</button>
+      <p id="hrStatus" class="dim" role="status">Not connected</p>
     </div>
-    <p id="status" class="dim" role="status" style="margin:10px 0 0">Not connected</p>
+    <div id="resumeCard" class="card" hidden>
+      <h2>Unfinished ride</h2><p id="resumeText" class="dim"></p>
+      <div class="row"><button id="resume" class="primary">Resume</button><button id="finishOld">Save as is</button></div>
+    </div>
+    <div class="card"><h2>Sessions</h2><div id="sessions" class="list"></div><button id="openPaste">Paste a session</button></div>
+    <div class="card" id="ridesCard" hidden><h2>Saved rides</h2><div id="rides" class="list"></div></div>
+    <div class="row"><button id="openSettings">Settings</button><button id="simulate">Simulated bike</button></div>
+    <p id="homeMsg" class="err" role="alert"></p>
+    <p class="dim">Version 2</p>
   </section>
 
-  <section class="card stats" aria-label="Live numbers">
-    <div><div class="dim">Cadence</div><div id="cadence" class="big">--</div></div>
-    <div><div class="dim">Resistance</div><div id="level" class="big">--</div></div>
-    <div><div class="dim">Bike time</div><div id="elapsed" class="mid">--</div></div>
-    <div><div class="dim">Distance</div><div id="distance" class="mid">--</div></div>
+  <section id="paste" hidden>
+    <h1>Paste a session</h1>
+    <button id="copyPrompt">Copy prompt for Claude</button>
+    <textarea id="json" aria-label="Session JSON" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <p id="pasteErr" class="err" role="alert"></p>
+    <div class="row"><button data-home>Cancel</button><button id="addSession" class="primary">Save</button></div>
   </section>
 
-  <section class="card">
-    <h2>2. Is the bike open?</h2>
-    <div id="access" class="verdict" role="status"></div>
+  <section id="settings" hidden>
+    <h1>Settings</h1>
+    <label>Heart rate zones<input id="zones" placeholder="Z1 to Z5 starts, then max"></label>
+    <label>Starting levels: easy, Z2, tempo, hard<input id="levels"></label>
+    <p id="learned" class="dim"></p>
+    <button id="guided" role="switch"></button>
+    <p id="setErr" class="err" role="alert"></p>
+    <div class="row"><button data-home>Cancel</button><button id="saveSettings" class="primary">Save</button></div>
   </section>
 
-  <section class="card">
-    <h2>3. Can the app change the load?</h2>
-    <p id="testHint" class="dim"></p>
-    <div class="row">
-      <button id="raise" disabled>Raise by 2</button>
-      <button id="lower" disabled>Lower by 2</button>
+  <section id="ride" hidden>
+    <div id="rideBar" class="bar" role="status" hidden></div>
+    <div class="row"><h2 id="stepName"></h2><p id="progress" class="dim" style="text-align:right"></p></div>
+    <div id="left" class="num" role="timer"></div>
+    <div id="knob" class="card">
+      <button id="down" aria-label="Lower target level">−</button>
+      <div style="text-align:center"><div id="turn" role="status"></div><div id="now" class="dim"></div></div>
+      <button id="up" aria-label="Raise target level">+</button>
     </div>
-    <div id="question" hidden style="margin-top:14px">
-      <p id="reported"></p>
-      <p><strong id="ask"></strong></p>
-      <div class="row">
-        <button data-felt="yes">Yes</button>
-        <button data-felt="no">No</button>
-        <button data-felt="unsure">Not sure</button>
-      </div>
+    <div class="half">
+      <div class="card stat"><div class="dim">Cadence</div><div id="cad" class="num">--</div><div id="cadRange" class="dim"></div></div>
+      <div class="card stat"><div class="dim">Heart rate</div><div id="hr" class="num">--</div><div id="hrRange" class="dim"></div></div>
     </div>
-    <div id="load" class="verdict" role="status" style="margin-top:14px"></div>
+    <div class="row"><p>Est. watts <strong id="watts" class="num">--</strong></p><p id="next" class="dim" style="flex:2;text-align:right"></p></div>
+    <div class="row"><button id="pause" class="primary">Pause</button><button id="skip">Skip</button><button id="stop">Stop</button></div>
   </section>
 
-  <section class="card">
-    <h2>Raw log</h2>
-    <textarea id="log" readonly aria-label="Raw Bluetooth log"></textarea>
-    <div class="row" style="margin-top:10px">
-      <button id="copy">Copy log</button>
-      <button id="clear">Clear</button>
-    </div>
-    <p id="copyMsg" class="dim" role="status" style="margin:8px 0 0"></p>
+  <section id="end" hidden>
+    <h1>Finish this ride?</h1>
+    <div class="card"><h2 id="endName"></h2><p id="endText"></p></div>
+    <button id="saveRide" class="primary">Save ride</button>
+    <button id="keepRiding">Keep riding</button>
+    <button id="discard">Discard</button>
   </section>
 
-  <details class="card">
-    <summary>More options</summary>
-    <div class="row" style="margin-top:12px"><button id="connectAll">Search all devices</button></div>
-    <p style="margin-top:16px"><label for="scenario">Simulated bike</label></p>
-    <div class="row">
-      <select id="scenario">
-        <option value="motor">Open, motor changes load</option>
-        <option value="manual">Open, manual knob</option>
-        <option value="echo">Open, number changes but load doesn't</option>
-        <option value="locked">Locked</option>
-        <option value="silent">Connects but says nothing</option>
-      </select>
-      <button id="simulate">Simulate</button>
-    </div>
-  </details>
+  <section id="done" hidden>
+    <h1 id="doneTitle">Ride saved</h1>
+    <div class="card"><h2 id="doneName"></h2><p id="doneText"></p></div>
+    <button data-home class="primary">Done</button>
+  </section>
 </main>
 
 <script id="core">
-// Pure protocol and verdict logic. No page access here: the tests load this block on its own.
+// Pure logic: no page access. The tests load this block on its own.
 const Core = (() => {
-  const MIN_LEVEL = 1, MAX_LEVEL = 32;
+  // ---- Bike protocol (resistance commands are left out: this bike ignores them) ----
   const frame = (cmd, ...payload) => {
-    const bytes = [0xf0, cmd, payload.length, ...payload];
-    return Uint8Array.from([...bytes, bytes.reduce((a, b) => a + b, 0) & 0xff]);
+    const b = [0xf0, cmd, payload.length, ...payload];
+    return Uint8Array.from([...b, b.reduce((a, x) => a + x, 0) & 0xff]);
   };
-  const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ');
-  const checksumOk = b => b.length > 1 && (b.slice(0, -1).reduce((a, x) => a + x, 0) & 0xff) === b[b.length - 1];
-  const setLevel = n => frame(0xb1, Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.round(n))));
   const keepalive = counter => frame(0xa0, counter);
   const nextCounter = c => (c + 1) & 0xff || 1;
   const A1 = frame(0xa1), INIT = [A1, A1, A1, A1, frame(0xa3), A1, frame(0xb0, 1)];
-
   function parse(b) {
     if (b[0] === 0xf0 && b[1] === 0xd2 && b.length === 5) return { type: 'level', level: b[3] };
+    // Bytes 7-8 count pedal turns on the GT+, checked against cadence in the first real log.
     if (b[0] === 0xf0 && b[1] === 0xd1 && b.length === 13)
-      return { type: 'stats', seconds: b[3] * 256 + b[4], distance: (b[7] * 256 + b[8]) / 100, cadence: b[10] };
-    // Firmware that refuses third-party apps sends this frame. It is only recognised, never answered.
+      return { type: 'stats', seconds: b[3] * 256 + b[4], turns: b[7] * 256 + b[8], cadence: b[10] };
     if (b[0] === 0xf0 && b[1] === 0xe0 && b.length === 8) return { type: 'locked' };
     return { type: 'other' };
   }
-
-  // s: { connected, stats, locked, cadenceSeen, sinceInit (ms, or null while starting up) }
-  function accessVerdict(s) {
-    if (s.stats) return { code: 'open', tone: 'good', title: 'Open',
-      text: s.cadenceSeen ? '' : 'Pedal to check cadence.' };
-    if (s.locked && (!s.connected || (s.sinceInit !== null && s.sinceInit > 5000))) return { code: 'locked', tone: 'bad', title: 'Locked',
-      text: 'Use a cadence sensor and turn the knob by hand.' };
-    if (!s.connected) return { code: 'none', tone: 'warn', title: 'Not known yet',
-      text: s.sinceInit === undefined ? '' : 'Connect again.' };
-    if (s.sinceInit === null || s.sinceInit <= 20000) return { code: 'waiting', tone: 'warn', title: 'Checking', text: 'Pedal gently.' };
-    return { code: 'silent', tone: 'warn', title: 'Unclear: no ride data',
-      text: 'Restart the bike and try again.' };
+  // Standard Bluetooth heart rate measurement. Null when the strap says it has no skin contact.
+  function parseHeartRate(b) {
+    if (b.length < 2 || (b[0] & 6) === 4) return null;
+    return (b[0] & 1 ? b[1] + (b[2] ?? 0) * 256 : b[1]) || null;
   }
+  // Estimate only. Formula published by Rob Trevino for the Echelon Connect, not measured on this bike.
+  const watts = (level, cadence) => level == null || cadence == null ? null
+    : cadence === 0 ? 0 : Math.round(7.228958 * 1.090112 ** level * 1.015343 ** cadence);
 
-  // t: { before, target, seen: levels reported after the command, felt: 'yes' | 'no' | 'unsure' }
-  function testResult(t) {
-    const last = t.seen.length ? t.seen[t.seen.length - 1] : t.before;
-    if (t.felt === 'unsure' || (last !== t.target && last !== t.before)) return 'unclear';
-    if (last === t.target) return t.felt === 'yes' ? 'auto' : 'echo';
-    return t.felt === 'no' ? 'manual' : 'unclear';
+  // ---- Sessions ----
+  const TYPES = { warmup: 'Warm up', steady: 'Steady', tempo: 'Tempo', work: 'Work', recovery: 'Easy', cooldown: 'Cool down' };
+  const seconds = t => { const m = typeof t === 'string' && t.match(/^(?:(\d+):)?(\d{1,3}):([0-5]\d)$/); return m ? (+m[1] || 0) * 3600 + m[2] * 60 + +m[3] : NaN; };
+  const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  const show = v => JSON.stringify(v) ?? 'nothing';
+
+  function checkRange(v, name, lo, hi, where, errors) {
+    if (!Array.isArray(v) || v.length !== 2 || !v.every(n => Number.isInteger(n) && n >= lo && n <= hi) || v[0] > v[1])
+      errors.push(`${where}: "${name}" must be [low, high] between ${lo} and ${hi}, not ${show(v)}.`);
   }
-
-  // results: [{ dir: 1 | -1, result }]. A firm answer needs both directions to agree.
-  function loadVerdict(results) {
-    const firm = results.filter(r => r.result !== 'unclear');
-    if (!results.length) return { code: 'untested', tone: 'warn', title: 'Not tested yet', text: '' };
-    if (!firm.length) return { code: 'unclear', tone: 'warn', title: 'Unclear',
-      text: 'Repeat, hands off the knob.' };
-    const kinds = new Set(firm.map(r => r.result));
-    if (kinds.size > 1) return { code: 'mixed', tone: 'warn', title: 'Mixed results',
-      text: 'Reconnect and repeat both.' };
-    const kind = firm[0].result, both = new Set(firm.map(r => r.dir)).size === 2;
-    const names = { auto: 'automatic load', manual: 'manual knob', echo: 'manual knob' };
-    const why = { auto: '',
-      manual: 'The bike ignored the command.',
-      echo: 'The number changed but the load did not.' };
-    return { code: kind, tone: both ? (kind === 'auto' ? 'good' : 'bad') : 'warn',
-      title: (both ? 'Confirmed: ' : 'Likely: ') + names[kind],
-      text: why[kind] + (both ? '' : ' Now test the other direction.') };
+  function checkStep(s, where, errors, inRepeat) {
+    if (!isObj(s)) return void errors.push(`${where}: must be an object in { }.`);
+    const repeat = 'repeat' in s, known = repeat ? ['repeat', 'steps'] : ['type', 'duration', 'resistance', 'cadence', 'hr'];
+    for (const k of Object.keys(s)) if (!known.includes(k)) errors.push(`${where}: "${k}" is not a known field here.`);
+    if (repeat) {
+      if (inRepeat) return void errors.push(`${where}: a repeat cannot contain another repeat.`);
+      if (!Number.isInteger(s.repeat) || s.repeat < 1 || s.repeat > 50) errors.push(`${where}: "repeat" must be a whole number from 1 to 50, not ${show(s.repeat)}.`);
+      if (!Array.isArray(s.steps) || !s.steps.length) errors.push(`${where}: a repeat needs a list of "steps".`);
+      else s.steps.forEach((x, i) => checkStep(x, `${where}, part ${i + 1}`, errors, true));
+      return;
+    }
+    if (!Object.hasOwn(TYPES, s.type)) errors.push(`${where}: "type" must be one of ${Object.keys(TYPES).join(', ')}, not ${show(s.type)}.`);
+    const d = seconds(s.duration);
+    if (!(d >= 5 && d <= 4 * 3600)) errors.push(`${where}: "duration" must look like "5:00", from 0:05 to 4:00:00, not ${show(s.duration)}.`);
+    if ('resistance' in s && !(Number.isInteger(s.resistance) && s.resistance >= 1 && s.resistance <= 32)) errors.push(`${where}: "resistance" must be a whole number from 1 to 32, not ${show(s.resistance)}.`);
+    if ('cadence' in s) checkRange(s.cadence, 'cadence', 30, 150, where, errors);
+    if ('hr' in s && !(typeof s.hr === 'string' && /^Z[1-5]$/.test(s.hr))) checkRange(s.hr, 'hr', 60, 220, where, errors);
   }
+  function validate(o) {
+    if (!isObj(o)) return ['The session must be one object in { }.'];
+    const errors = [];
+    for (const k of Object.keys(o)) if (!['name', 'steps'].includes(k)) errors.push(`"${k}" is not a known field.`);
+    if (typeof o.name !== 'string' || !o.name.trim() || o.name.length > 60) errors.push('"name" must be text, up to 60 characters.');
+    if (!Array.isArray(o.steps) || !o.steps.length) errors.push('"steps" must be a list with at least one step.');
+    else {
+      o.steps.forEach((s, i) => checkStep(s, `Step ${i + 1}`, errors, false));
+      if (!errors.length && duration(flatten(o)) > 6 * 3600) errors.push('The whole session is longer than 6 hours.');
+    }
+    return errors;
+  }
+  // Accepts what a chat reply or iPhone keyboard does to JSON: code fences, text around it, curly quotes.
+  function readSession(text) {
+    const cut = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1).replace(/[\u201c\u201d]/g, '"');
+    if (!cut) return { errors: ['No session found. It should start with { and end with }.'] };
+    let o;
+    try { o = JSON.parse(cut); } catch (e) { return { errors: ['This is not valid JSON. Part of it may be missing, so copy it again.', e.message] }; }
+    const errors = validate(o);
+    return errors.length ? { errors } : { session: o };
+  }
+  const flatten = o => o.steps.flatMap(s => 'repeat' in s
+    ? Array.from({ length: s.repeat }, (_, r) => s.steps.map(x => ({ ...x, seconds: seconds(x.duration), round: r + 1, rounds: s.repeat }))).flat()
+    : [{ ...s, seconds: seconds(s.duration) }]);
+  const duration = steps => steps.reduce((a, s) => a + s.seconds, 0);
 
-  return { MIN_LEVEL, MAX_LEVEL, INIT, hex, checksumOk, setLevel, keepalive, nextCounter, parse, accessVerdict, testResult, loadVerdict };
+  // ---- Runner: { i, into (ms in this step), total (ms ridden), status } ----
+  const newRun = () => ({ i: 0, into: 0, total: 0, status: 'running' });
+  function advance(run, steps, ms) {
+    if (run.status !== 'running' || !(ms > 0)) return false;
+    const from = run.i;
+    run.into += ms; run.total += ms;
+    while (run.into >= steps[run.i].seconds * 1000) {
+      run.into -= steps[run.i].seconds * 1000;
+      if (run.i === steps.length - 1) { run.total -= run.into; run.into = steps[run.i].seconds * 1000; run.status = 'done'; break; }
+      run.i++;
+    }
+    return run.i !== from || run.status === 'done';
+  }
+  function skip(run, steps) {
+    if (run.i === steps.length - 1) run.status = 'done';
+    else { run.i++; run.into = 0; }
+  }
+  const target = (step, adjust) => step.resistance == null ? null : Math.min(32, Math.max(1, step.resistance + (adjust[step.type] || 0)));
+
+  // ---- Settings ----
+  function numbers(text, count, lo, hi, rising) {
+    const n = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+    return n.length === count && n.every((x, i) => Number.isInteger(x) && x >= lo && x <= hi && (!rising || !i || x > n[i - 1])) ? n : null;
+  }
+  const hrRange = (hr, zones) => Array.isArray(hr) ? hr : hr && zones ? [zones[+hr[1] - 1], zones[+hr[1]]] : null;
+  const presets = ([easy, z2, tempo, hard]) => [
+    { name: 'Z2, 45 min', steps: [
+      { type: 'warmup', duration: '5:00', resistance: easy, hr: 'Z1' },
+      { type: 'steady', duration: '35:00', resistance: z2, cadence: [65, 85], hr: 'Z2' },
+      { type: 'cooldown', duration: '5:00', resistance: easy }] },
+    { name: 'Tempo, 2 x 12 min', steps: [
+      { type: 'warmup', duration: '10:00', resistance: easy, hr: 'Z2' },
+      { repeat: 2, steps: [
+        { type: 'tempo', duration: '12:00', resistance: tempo, cadence: [70, 90], hr: 'Z3' },
+        { type: 'recovery', duration: '4:00', resistance: easy }] },
+      { type: 'cooldown', duration: '5:00', resistance: easy }] },
+    { name: 'Intervals, 5 x 3 min', steps: [
+      { type: 'warmup', duration: '10:00', resistance: easy, hr: 'Z2' },
+      { repeat: 5, steps: [
+        { type: 'work', duration: '3:00', resistance: hard, cadence: [75, 95], hr: 'Z4' },
+        { type: 'recovery', duration: '2:00', resistance: easy }] },
+      { type: 'cooldown', duration: '5:00', resistance: easy }] }];
+  const prompt = (levels, zones) => `Write an indoor bike session for my ride app. Reply with only one JSON code block.
+
+Format:
+{"name": "Short name", "steps": [
+  {"type": "warmup", "duration": "10:00", "resistance": ${levels[0]}, "hr": "Z2"},
+  {"repeat": 4, "steps": [
+    {"type": "work", "duration": "4:00", "resistance": ${levels[3]}, "cadence": [75, 95], "hr": "Z4"},
+    {"type": "recovery", "duration": "3:00", "resistance": ${levels[0]}}]},
+  {"type": "cooldown", "duration": "5:00", "resistance": ${levels[0]}}]}
+
+Rules:
+- type: ${Object.keys(TYPES).join(', ')}
+- duration: "mm:ss", required, at least 0:05
+- resistance (optional): whole number 1 to 32. I turn the knob by hand, so keep changes at least 20 seconds apart
+- cadence (optional): [low, high] in rpm
+- hr (optional): "Z1" to "Z5", or [low, high] in bpm
+- No other fields, and no repeat inside a repeat
+
+My usual levels: easy ${levels[0]}, Z2 ${levels[1]}, tempo ${levels[2]}, hard ${levels[3]}.${zones ? ` My zones start at ${zones.slice(0, 5).join(', ')} bpm, max ${zones[5]}.` : ''}
+
+The session I want: `;
+
+  // Sample: [unix seconds, step, cadence, level, turns, est. watts, heart rate]
+  // ---- Heart rate guidance ----
+  const SETTLE = 120; // seconds at one level before heart rate says anything about that level
+  const MAX_RAISE = 3; // never guide more than this above the level the session asked for
+  // Returns -1, 0 or 1: how to move the target level now. samples: the ride so far. left: seconds left in the step.
+  function guide(samples, i, step, range, want, left) {
+    if (!range || want == null || !['steady', 'tempo', 'work'].includes(step.type) || left < 45) return 0;
+    const w = samples.slice(-SETTLE);
+    if (w.length < SETTLE || w.at(-1)[0] - w[0][0] > SETTLE + 10 || !w.every(x => x[1] === i && x[3] === want && x[2] >= 40)) return 0;
+    const beats = (a, b) => { const v = w.slice(a, b).map(x => x[6]).filter(x => x != null); return v.length < 25 ? null : v.reduce((p, q) => p + q, 0) / v.length; };
+    const before = beats(-60, -30), now = beats(-30);
+    if (before == null || now == null) return 0; // strap dropped out
+    const cadence = mean(w.slice(-30), 2), change = now - before;
+    // Hold if heart rate is already heading the right way, or if cadence is the thing to fix.
+    if (now > range[1]) return change <= -2 || (step.cadence && cadence > step.cadence[1]) || want <= 1 ? 0 : -1;
+    if (now < range[0]) return change >= 2 || (step.cadence && cadence < step.cadence[0]) || want >= Math.min(32, step.resistance + MAX_RAISE) ? 0 : 1;
+    return 0;
+  }
+  // Which level held each zone, from the newest rides: the median level over seconds when heart rate was settled.
+  function learn(rides, zones) {
+    const found = {};
+    if (!zones) return found;
+    for (const z of [2, 3, 4]) {
+      const at = []; let used = 0;
+      for (const ride of [...rides].filter(x => !x.sim).sort((a, b) => b.start - a.start)) {
+        if (used === 5) break;
+        const had = at.length, q = ride.samples; let held = 0;
+        for (let k = 0; k < q.length; k++) {
+          const x = q[k], y = q[k - 1];
+          held = x[3] != null && x[2] >= 40 && y && y[3] === x[3] && x[0] - y[0] <= 3 ? held + 1 : 0;
+          if (held < SETTLE || x[6] == null || q[k - 60][6] == null || Math.abs(x[6] - q[k - 60][6]) > 4) continue;
+          if (x[6] >= zones[z - 1] && x[6] < zones[z]) at.push(x[3]);
+        }
+        if (at.length > had) used++;
+      }
+      if (at.length >= 300) found['Z' + z] = { level: at.sort((a, b) => a - b)[at.length >> 1], rides: used };
+    }
+    return found;
+  }
+  const startLevels = (levels, found) => [levels[0], found.Z2?.level ?? levels[1], found.Z3?.level ?? levels[2], found.Z4?.level ?? levels[3]];
+
+  const mean = (samples, k) => { const v = samples.map(s => s[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const summary = ride => ({ time: clock(ride.run.total / 1000), cadence: mean(ride.samples, 2), watts: mean(ride.samples, 5), hr: mean(ride.samples, 6) });
+
+  return { INIT, keepalive, nextCounter, frame, parse, parseHeartRate, watts, TYPES, seconds, clock, validate, readSession, flatten, duration, newRun, advance, skip, target, numbers, hrRange, presets, prompt, summary, guide, learn, startLevels };
 })();
 </script>
 
 <script>
-const uuid = n => `0bf669f${n}-45f2-11e7-9598-0800200c9a66`;
-const DEVICE_INFO = '0000180a-0000-1000-8000-00805f9b34fb';
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const withTimeout = (p, ms, what) => {
-  let timer;
-  return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error(what + ' timed out')), ms); })])
-    .finally(() => clearTimeout(timer));
+const uuid = n => `0bf669f${n}-45f2-11e7-9598-0800200c9a66`;
+const withTimeout = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(what + ' timed out')), ms); })]).finally(() => clearTimeout(t)); };
+
+// ---- Storage ----
+const store = {
+  get(key, fallback) { try { return JSON.parse(localStorage.getItem('ride.' + key)) ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem('ride.' + key, JSON.stringify(value)); return true; } catch { return false; } },
+  remove(key) { try { localStorage.removeItem('ride.' + key); } catch {} },
 };
+const FULL = 'Phone storage is full. Delete an old ride first.';
+let levels = store.get('levels', [10, 16, 19, 21]), zones = store.get('zones', null), guided = store.get('guided', true), learned = {};
+const startLevels = () => Core.startLevels(levels, learned);
 
-let S = null;          // the current connection
-let busy = false;
-const lines = [];
+// ---- Bike ----
+// The bike and the heart rate strap are both "peripherals": same opening, dropping and reconnecting.
+let bike = null, message = 'Not connected', strap = null, hrMessage = 'Not connected';
+const HEART = '0000180d-0000-1000-8000-00805f9b34fb', HEART_VALUE = '00002a37-0000-1000-8000-00805f9b34fb';
+const peripheral = (sim, receive, start) => ({ sim, receive, start, live: false, seenAt: 0, queue: Promise.resolve(), ended: false });
 
-function log(kind, text) {
-  lines.push(`${new Date().toISOString().slice(11, 23)} ${kind} ${text}`);
-  if (lines.length > 5000) lines.shift();
-  const el = $('log'), atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  el.value = lines.join('\n');
-  if (atEnd) el.scrollTop = el.scrollHeight;
+function onFrame(b, bytes) {
+  const f = Core.parse(bytes);
+  if (f.type === 'stats') Object.assign(b, { cadence: f.cadence, turns: f.turns, seenAt: Date.now() });
+  if (f.type === 'level') b.level = f.level;
+  if (f.type === 'locked') b.locked = true;
+  paint();
 }
-
-// ---- Real bike ----
-async function openBike(all, onFrame, onDrop) {
-  const optionalServices = [uuid(1), DEVICE_INFO];
-  const device = await navigator.bluetooth.requestDevice(
-    all ? { acceptAllDevices: true, optionalServices } : { filters: [{ namePrefix: 'ECH' }], optionalServices });
-  $('status').textContent = 'Connecting…';
-  log('--', 'device ' + (device.name || '(no name)'));
-  device.addEventListener('gattserverdisconnected', onDrop);
-  const close = () => { device.removeEventListener('gattserverdisconnected', onDrop); device.gatt.disconnect(); };
+async function openBluetooth(device, { service: id, notify, write }, receive, lost) {
+  let current = true;
+  const onLost = () => { if (current) { current = false; lost(); } };
+  device.addEventListener('gattserverdisconnected', onLost, { once: true });
+  const close = () => { current = false; device.removeEventListener('gattserverdisconnected', onLost); device.gatt.disconnect(); };
   try {
     const gatt = await withTimeout(device.gatt.connect(), 15000, 'Connecting');
-    const service = await withTimeout(gatt.getPrimaryService(uuid(1)), 10000, 'Finding the bike service');
-    const out = await withTimeout(service.getCharacteristic(uuid(2)), 5000, 'Finding the write channel');
-    for (const n of [3, 4]) {
-      const ch = await withTimeout(service.getCharacteristic(uuid(n)), 5000, 'Finding a data channel');
-      ch.addEventListener('characteristicvaluechanged', e => {
-        const v = e.target.value;
-        onFrame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice(), 'f' + n);
-      });
+    const service = await withTimeout(gatt.getPrimaryService(id), 10000, 'Reading the device');
+    const out = write && await withTimeout(service.getCharacteristic(write), 5000, 'Reading the device');
+    for (const n of notify) {
+      const ch = await withTimeout(service.getCharacteristic(n), 5000, 'Reading the device');
+      ch.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; if (current) receive(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice()); });
       await withTimeout(ch.startNotifications(), 5000, 'Subscribing');
     }
-    const p = out.properties || {};
-    const method = p.write && out.writeValueWithResponse ? 'writeValueWithResponse'
-      : p.writeWithoutResponse && out.writeValueWithoutResponse ? 'writeValueWithoutResponse' : 'writeValue';
-    log('--', 'write method ' + method);
-    return {
-      name: device.name || 'bike', close,
-      write: bytes => withTimeout(out[method](bytes), 3000, 'Write'),
-      // Read-only, and many devices do not offer it.
-      async info() {
-        const s = await withTimeout(gatt.getPrimaryService(DEVICE_INFO), 5000, 'Device info');
-        for (const [label, id] of [['model', '2a24'], ['firmware', '2a26'], ['software', '2a28']]) {
-          try {
-            const c = await withTimeout(s.getCharacteristic(`0000${id}-0000-1000-8000-00805f9b34fb`), 3000, label);
-            log('--', `${label}: ${new TextDecoder().decode(await withTimeout(c.readValue(), 3000, label))}`);
-          } catch (e) { log('--', `${label}: not available`); }
-        }
-      },
-    };
+    if (!current) throw new Error('it disconnected');
+    const method = out?.writeValueWithResponse ? 'writeValueWithResponse' : 'writeValue';
+    return { close, write: x => withTimeout(out[method](x), 3000, 'Write') };
   } catch (e) { close(); throw e; }
 }
-
-// ---- Simulated bike ----
-function openSim(scenario, onFrame) {
-  const make = (cmd, ...payload) => { const b = [0xf0, cmd, payload.length, ...payload]; return Uint8Array.from([...b, b.reduce((a, x) => a + x, 0) & 0xff]); };
-  let level = 12, sec = 250, dist = 210, timer, started = false;
-  const send = (bytes, ch) => setTimeout(() => onFrame(bytes, ch), 60);
+function openSimulated(receive) {
+  let level = 12, sec = 0, turns = 0, timer = null, turning = null;
+  const emit = (...a) => receive(Core.frame(...a));
   return {
-    name: 'simulated bike', close: () => clearInterval(timer), info: async () => log('--', 'firmware: simulated'),
+    close() { clearInterval(timer); clearInterval(turning); },
     async write(b) {
-      if (scenario === 'silent') return;
-      if (scenario === 'locked') { if (b[1] === 0xb0) send(make(0xe0, 1, 2, 3, 4), 'f4'); return; }
-      if (b[1] === 0xb0 && !started) {
-        started = true;
-        timer = setInterval(() => {
-          sec++; dist++;
-          onFrame(make(0xd1, sec >> 8, sec & 255, 0, 0, dist >> 8, dist & 255, 0, 78 + Math.round(4 * Math.sin(sec / 3)), 0), 'f4');
-        }, 1000);
-        setTimeout(() => onFrame(make(0xd2, level), 'f4'), 2500); // stands in for you turning the knob
-      }
-      if (b[1] === 0xb1 && scenario !== 'manual') { level = b[3]; send(make(0xd2, level), 'f4'); }
+      if (b[1] !== 0xb0 || timer) return;
+      emit(0xd2, level);
+      timer = setInterval(() => {
+        sec++; const c = 76 + Math.round(5 * Math.sin(sec / 5)); turns += c / 60;
+        emit(0xd1, sec >> 8, sec & 255, 0, 0, turns >> 8, turns & 255, 0, c, 0);
+      }, 1000);
     },
+    // Stands in for you turning the knob when asked.
+    turnTo(n) { clearInterval(turning); turning = setInterval(() => { if (level === n) return clearInterval(turning); level += Math.sign(n - level); emit(0xd2, level); }, 300); },
   };
 }
-
-// ---- Connection ----
-async function start(open, simulated) {
-  if (busy || S) return;
-  busy = true;
-  const s = { connected: false, sinceInitAt: undefined, stats: null, level: null, locked: false, cadenceSeen: false,
-              counter: 1, queue: Promise.resolve(), test: null, results: [], ended: false };
-  $('simBanner').hidden = !simulated;
-  log('--', simulated ? '=== SIMULATED BIKE ===' : '=== new connection ===');
-  const onFrame = (bytes, ch) => { if (!s.ended) receive(s, bytes, ch); };
-  const onDrop = () => { if (S === s) end('Connection dropped. Tap Connect to try again.'); else s.dropped = true; };
-  $('status').textContent = simulated ? 'Starting…' : 'Choose your bike in the list…';
-  render(s);
-  try {
-    s.link = await open(onFrame, onDrop);
-    if (s.dropped) throw new Error('the bike disconnected straight away');
-    s.connected = true;
-    s.sinceInitAt = null;
-    S = s;
-    $('status').textContent = `Connected to ${s.link.name}`;
-    render(s);
-    for (const bytes of Core.INIT) { await send(s, bytes); await sleep(300); }
-    if (S !== s) return;
-    s.sinceInitAt = Date.now();
-    s.poll = setInterval(() => {
-      if (Core.accessVerdict(view(s)).code === 'locked') { clearInterval(s.poll); return; }
-      send(s, Core.keepalive(s.counter)).catch(() => {}); // the failure is already in the log
-      s.counter = Core.nextCounter(s.counter);
-    }, 2000);
-    s.queue = s.queue.then(() => s.link.info()).catch(e => log('--', 'device info not available: ' + e.message));
-  } catch (e) {
-    if (s.ended) return; // end() has already explained it
-    log('!!', `${e.name}: ${e.message}`);
-    if (S === s) end('Start-up failed: ' + e.message);
-    else {
-      s.ended = true;
-      s.link?.close();
-      $('status').textContent = e.name === 'NotFoundError'
-        ? 'No bike chosen. If it was not listed, pedal to wake it and try again.'
-        : 'Could not connect: ' + e.message;
-      render(s);
-    }
-  } finally { busy = false; render(S || s); }
-}
-
-// One Bluetooth operation at a time: overlapping writes are rejected by the browser.
-function send(s, bytes) {
-  const job = s.queue.then(() => {
-    if (S !== s) throw new Error('not connected');
-    log('>>', Core.hex(bytes));
-    return s.link.write(bytes);
-  });
-  s.queue = job.catch(e => log('!!', 'write failed: ' + e.message));
+function send(b, bytes) { // one Bluetooth operation at a time
+  const link = b.link, job = b.queue.then(() => { if (b.link !== link || !b.live) throw new Error('not connected'); return link.write(bytes); });
+  b.queue = job.catch(() => {});
   return job;
 }
-
-function receive(s, bytes, ch) {
-  const f = Core.parse(bytes), ok = Core.checksumOk(bytes);
-  log('<<', `${ch} ${Core.hex(bytes)}${f.type === 'other' ? '' : '  ' + f.type}${ok ? '' : '  CHECKSUM MISMATCH'}`);
-  // Still used on a mismatch: we don't know that every firmware checksums its replies this way,
-  // and dropping them could turn a locked bike into a silent one.
-  if (f.type === 'stats') { s.stats = f; if (f.cadence > 0) s.cadenceSeen = true; }
-  if (f.type === 'locked') s.locked = true;
-  if (f.type === 'level') { s.level = f.level; if (s.test && !s.test.done) s.test.seen.push(f.level); }
-  render(s);
+async function bringUp(b) {
+  const link = await b.open(bytes => { if (!b.ended) b.receive(b, bytes); }, () => dropped(b));
+  if (b.ended) return link.close();
+  b.link = link; b.live = true; b.queue = Promise.resolve();
+  await b.start?.(b);
+  if (!b.live) throw new Error('it disconnected');
+}
+async function startBike(b) {
+  for (const x of Core.INIT) { await send(b, x); await sleep(250); }
+  if (!b.live) return;
+  clearInterval(b.poll);
+  b.poll = setInterval(() => { send(b, Core.keepalive(b.counter)).catch(() => {}); b.counter = Core.nextCounter(b.counter); }, 2000);
+}
+function dropped(b) {
+  clearInterval(b.poll);
+  if (b.ended || !b.live) return;
+  b.live = false;
+  paint();
+  reconnect(b);
+}
+async function reconnect(b) {
+  if (b.retrying) return; // the loop below sees live === false and carries on
+  b.retrying = true;
+  for (let wait = 1000; !b.ended && !b.live; wait = Math.min(wait * 2, 10000)) {
+    await sleep(wait);
+    if (b.ended) break;
+    try { await bringUp(b); } catch { b.live = false; clearInterval(b.poll); b.link?.close(); }
+    paint();
+  }
+  b.retrying = false;
+}
+async function connect(sim) {
+  if (bike) return disconnect();
+  $('connect').disabled = $('simulate').disabled = true;
+  const b = Object.assign(peripheral(sim, onFrame, startBike), { cadence: null, level: null, turns: null, counter: 1 });
+  try {
+    if (sim) { b.open = async receive => openSimulated(receive); if (!strap) connectStrap(true); }
+    else {
+      const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'ECH' }], optionalServices: [uuid(1)] });
+      b.open = (receive, lost) => openBluetooth(device, { service: uuid(1), notify: [uuid(3), uuid(4)], write: uuid(2) }, receive, lost);
+    }
+    bike = b;
+    paint();
+    $('connect').disabled = false;
+    await bringUp(b);
+  } catch (e) {
+    if (!b.retrying && !b.ended) { // otherwise reconnect() or disconnect() has it in hand
+      disconnect(); release(b);
+      message = e.name === 'NotFoundError' ? 'No bike chosen. Pedal to wake it and try again.' : 'Could not connect: ' + e.message;
+    }
+  }
+  $('connect').disabled = !navigator.bluetooth && !bike; $('simulate').disabled = false;
+  paint();
+}
+function disconnect() {
+  const b = bike; bike = null; message = 'Not connected';
+  release(b);
+  if (b?.sim && strap?.sim) connectStrap();
+  $('connect').disabled = !navigator.bluetooth;
+  paint();
 }
 
-function end(message) {
-  const s = S;
-  if (!s) return;
-  S = null;
-  s.ended = true;
-  s.connected = false;
-  s.test = null;
-  clearInterval(s.poll);
-  s.link.close();
-  log('--', message);
-  $('status').textContent = message;
-  render(s);
+function release(b) { if (b) { b.ended = true; b.live = false; clearInterval(b.poll); b.link?.close(); } }
+function onHeartRate(b, bytes) { b.bpm = Core.parseHeartRate(bytes); b.seenAt = Date.now(); paint(); }
+async function connectStrap(sim) {
+  if (strap) { release(strap); strap = null; hrMessage = 'Not connected'; return paint(); }
+  $('connectHr').disabled = true;
+  const b = Object.assign(peripheral(sim, onHeartRate), { bpm: null });
+  try {
+    if (sim) b.open = async receive => { let v = 95; const t = setInterval(() => { v += ((85 + (bike?.level ?? 0) * 3.5) - v) / 20; receive([0, Math.round(v)]); }, 1000); return { close: () => clearInterval(t) }; };
+    else {
+      const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [HEART] }, { namePrefix: 'HRM' }], optionalServices: [HEART] });
+      b.open = (receive, lost) => openBluetooth(device, { service: HEART, notify: [HEART_VALUE] }, receive, lost);
+    }
+    strap = b;
+    paint();
+    $('connectHr').disabled = false;
+    await bringUp(b);
+  } catch (e) {
+    if (!b.retrying && !b.ended) {
+      release(b); strap = null;
+      hrMessage = e.name === 'NotFoundError' ? 'No strap chosen. Wear it with damp pads and try again.' : 'Could not connect: ' + e.message;
+    }
+  }
+  $('connectHr').disabled = !navigator.bluetooth && !strap;
+  paint();
 }
+const heartRate = () => strap?.live && Date.now() - strap.seenAt < 5000 ? strap.bpm : null;
 
-// ---- Load test ----
-async function testLoad(dir) {
-  const s = S;
-  if (!s || s.test) return;
-  const t = s.test = { dir, before: s.level, target: s.level + dir * 2, seen: [], done: false };
-  log('--', `TEST ask for level ${t.target}, from ${t.before}`);
-  render(s);
-  try { await send(s, Core.setLevel(t.target)); }
-  catch (e) { if (S === s) { s.test = null; $('status').textContent = 'The command was not sent: ' + e.message; render(s); } return; }
-  for (let i = 0; i < 50 && S === s && !t.seen.includes(t.target); i++) await sleep(100);
-  await sleep(1500); // let a motor finish moving
-  if (S !== s) return;
-  t.done = true;
-  render(s);
+// ---- Ride ----
+let ride = null; // { v, name, start, steps, run, adjust, samples }
+let last = 0, lastSample = 0, lastSave = 0, lastCount = 0, asked = null, saveFailed = false, audio = null, why = '';
+
+function saveCurrent() { lastSave = Date.now(); saveFailed = !store.set('current', ride); }
+// Moves a ride into the saved list. The unfinished copy goes only once the saved one is stored.
+function archive(r) {
+  const key = 'done.' + r.start;
+  if (!store.set(key, r) || !store.set('index', [...store.get('index', []).filter(k => k !== key), key])) return false;
+  store.remove('current');
+  return true;
 }
-
-function answer(felt) {
-  const s = S, t = s?.test;
-  if (!t?.done) return;
-  const result = Core.testResult({ ...t, felt });
-  log('--', `TEST ${t.before}->${t.target}, reported [${t.seen.join(', ')}], felt ${felt}: ${result}`);
-  s.results.push({ dir: t.dir, result });
-  s.test = null;
-  render(s);
+function begin(session) {
+  const old = store.get('current', null);
+  if (old && !archive(old)) { $('homeMsg').textContent = FULL; return; } // never overwrite an unfinished ride
+  ride = { v: 1, name: session.name, start: Date.now(), steps: Core.flatten(session), run: Core.newRun(), adjust: {}, samples: [] };
+  startClock();
+}
+function startClock() {
+  try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+  ride.run.status = 'running';
+  last = Date.now(); asked = null; saveCurrent(); view('ride'); beep(880, .25);
+}
+function beep(freq, length) {
+  if (!audio) return;
+  try {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = freq; g.gain.setValueAtTime(.4, t); g.gain.exponentialRampToValueAtTime(.001, t + length);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + length);
+  } catch {}
+}
+function tick() {
+  if (!ride) return;
+  const now = Date.now(), run = ride.run, gap = now - last;
+  last = now;
+  if (run.status === 'running') {
+    // Real time, not tick count: the session stays right if the phone pauses the page.
+    const changed = Core.advance(run, ride.steps, gap);
+    const sec = Math.floor(now / 1000);
+    if (sec !== lastSample) {
+      lastSample = sec;
+      const fresh = bike?.live && now - bike.seenAt < 4000, cadence = fresh ? bike.cadence : null, level = bike?.live ? bike.level : null;
+      ride.samples.push([sec, run.i, cadence, level, fresh ? bike.turns : null, Core.watts(level, cadence), heartRate()]);
+      if (bike?.sim || strap?.sim) ride.sim = true; // never learned from
+      if (run.status === 'running') followHeartRate();
+    }
+    if (run.status === 'done') return finish();
+    const count = Math.ceil(ride.steps[run.i].seconds - run.into / 1000);
+    if (changed) why = '';
+    if (changed) beep(1040, .5); else if (count <= 3 && count !== lastCount) beep(660, .12);
+    lastCount = count;
+    if (changed || now - lastSave > 5000) saveCurrent();
+  }
+  paint();
+}
+function followHeartRate() {
+  const { run, steps } = ride, step = steps[run.i];
+  const move = guided ? Core.guide(ride.samples, run.i, step, Core.hrRange(step.hr, zones), Core.target(step, ride.adjust), step.seconds - run.into / 1000) : 0;
+  if (!move) return;
+  shift(move);
+  why = move > 0 ? 'heart rate low' : 'heart rate high';
+  beep(move > 0 ? 990 : 495, .4);
+}
+const line = r => { const s = Core.summary(r); return [s.time, s.hr != null && `${s.hr} bpm`, s.cadence != null && `${s.cadence} rpm`, s.watts != null && `${s.watts} W est.`].filter(Boolean).join(' · '); };
+function askToFinish() {
+  tick();
+  if (!ride) return;
+  ride.run.status = 'paused'; saveCurrent();
+  $('endName').textContent = ride.name; $('endText').textContent = line(ride);
+  view('end');
+}
+function finish() {
+  const r = ride; ride = null;
+  beep(1320, .8);
+  const saved = archive(r);
+  if (!saved) store.set('current', r);
+  $('doneTitle').textContent = saved ? 'Ride saved' : 'Not saved yet';
+  $('doneName').textContent = r.name;
+  $('doneText').textContent = saved ? line(r) : FULL + ' Then choose "Save as is" on the first screen.';
+  view('done');
 }
 
 // ---- Screen ----
-const view = s => s && { connected: s.connected, stats: !!s.stats, locked: s.locked, cadenceSeen: s.cadenceSeen,
-  sinceInit: s.sinceInitAt ? Date.now() - s.sinceInitAt : s.sinceInitAt };
-
-function verdict(el, v) {
-  if (el.dataset.shown === v.title + v.text) return; // avoid re-announcing to VoiceOver
-  el.dataset.shown = v.title + v.text;
-  el.className = 'verdict ' + v.tone;
-  const b = document.createElement('b'); b.textContent = v.title;
-  el.replaceChildren(b, v.text);
+let screen = 'home';
+function view(name) {
+  screen = name;
+  for (const id of ['home', 'paste', 'settings', 'ride', 'end', 'done']) $(id).hidden = id !== name;
+  if (name === 'home') home();
+  scrollTo(0, 0); paint();
+}
+const text = (id, t) => { if ($(id).textContent !== String(t)) $(id).textContent = t; };
+function range(id, value, r) { $(id).className = 'num ' + (value == null || !r ? '' : value < r[0] ? 'low' : value > r[1] ? 'high' : 'ok'); }
+function button(label, detail, act) {
+  const b = document.createElement('button'); b.append(label);
+  if (detail) { const s = document.createElement('span'); s.className = 'dim'; s.textContent = detail; b.append(s); b.className = 'session'; }
+  b.onclick = act; return b;
+}
+function twice(b, act) { // needs a second tap within 3 seconds
+  const label = b.textContent; let timer = null;
+  const reset = () => { clearTimeout(timer); timer = null; b.textContent = label; b.classList.remove('arm'); };
+  b.onclick = () => {
+    if (timer) { reset(); return act(); }
+    b.textContent = 'Sure?'; b.classList.add('arm'); timer = setTimeout(reset, 3000);
+  };
+}
+function removable(main, act) {
+  const row = document.createElement('div'), x = button('Delete'); row.className = 'row';
+  main.style.flex = '3'; twice(x, act); row.append(main, x); return row;
+}
+function home() {
+  const rides = store.get('index', []).map(k => [k, store.get(k, null)]).filter(r => r[1]).reverse();
+  learned = Core.learn(rides.map(r => r[1]), zones);
+  const mine = store.get('sessions', []), minutes = s => Math.round(Core.duration(Core.flatten(s)) / 60) + ' min';
+  $('homeMsg').textContent = '';
+  $('sessions').replaceChildren(
+    ...Core.presets(startLevels()).map((s, i) => button(s.name, `${minutes(s)} · level ${startLevels()[i + 1]}${learned['Z' + (i + 2)] ? ' (learned)' : ''}`, () => begin(s))),
+    ...mine.map((s, i) => removable(button(s.name, minutes(s), () => begin(s)), () => { store.set('sessions', mine.filter((_, j) => j !== i)); home(); })));
+  $('ridesCard').hidden = !rides.length;
+  $('rides').replaceChildren(...rides.map(([k, r]) => {
+    const d = document.createElement('div'), s = document.createElement('div');
+    s.className = 'dim'; s.textContent = `${new Date(r.start).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · ${line(r)}`;
+    d.append(r.name, s);
+    return removable(d, () => { store.remove(k); store.set('index', store.get('index', []).filter(x => x !== k)); home(); });
+  }));
+  const old = store.get('current', null);
+  $('resumeCard').hidden = !old;
+  if (old) $('resumeText').textContent = `${old.name} · ${line(old)}`;
+}
+function paint() {
+  const b = bike;
+  text('connect', b ? 'Disconnect' : 'Connect to bike');
+  $('simulate').hidden = !!b;
+  text('status', !b ? message : b.locked && !b.seenAt ? 'Locked: this bike refused the connection'
+    : !b.live ? (b.retrying ? 'Connection lost. Reconnecting…' : 'Connecting…')
+    : `${b.sim ? 'Simulated bike' : 'Connected'} · ${b.cadence ?? '--'} rpm · level ${b.level ?? '--'}`);
+  const bpm = heartRate();
+  text('connectHr', strap ? 'Disconnect heart rate' : 'Connect heart rate');
+  text('hrStatus', !strap ? hrMessage : !strap.live ? (strap.retrying ? 'Connection lost. Reconnecting…' : 'Connecting…') : `Connected · ${bpm ?? '--'} bpm`);
+  if (screen !== 'ride' || !ride) return;
+  const { run, steps } = ride, step = steps[run.i], next = steps[run.i + 1], want = Core.target(step, ride.adjust);
+  const bar = saveFailed ? 'Phone storage is full: ride not being saved' : !b ? 'No bike connected' : !b.live ? 'Bike lost. Reconnecting…' : b.sim ? 'SIMULATED BIKE' : '';
+  $('rideBar').hidden = !bar; text('rideBar', bar);
+  text('stepName', Core.TYPES[step.type] + (step.rounds ? ` ${step.round}/${step.rounds}` : ''));
+  text('progress', `${Core.clock(Math.ceil(Core.duration(steps.slice(run.i)) - run.into / 1000))} to go`);
+  text('left', Core.clock(Math.ceil(step.seconds - run.into / 1000)));
+  const level = b?.live ? b.level : null, change = want != null && level !== want;
+  $('knob').classList.toggle('change', change);
+  text('turn', want == null ? `Level ${level ?? '--'}` : change ? `Turn to ${want}` : `Level ${want} ✓`);
+  text('now', change ? [level != null && `now ${level}`, why].filter(Boolean).join(' · ') : '');
+  $('down').disabled = want == null || want <= 1; $('up').disabled = want == null || want >= 32;
+  if (b?.live && want !== asked) { asked = want; if (want != null) b.link.turnTo?.(want); }
+  const cadence = b?.live && Date.now() - b.seenAt < 4000 ? b.cadence : null, hr = Core.hrRange(step.hr, zones);
+  text('cad', cadence ?? '--'); range('cad', cadence, step.cadence);
+  text('cadRange', step.cadence ? step.cadence.join('–') : '');
+  text('hr', bpm ?? '--'); range('hr', bpm, hr);
+  text('hrRange', hr ? hr.join('–') : typeof step.hr === 'string' ? step.hr : '');
+  text('watts', Core.watts(level, cadence) ?? '--');
+  const nextLevel = next && Core.target(next, ride.adjust);
+  text('next', next ? `Next: ${Core.TYPES[next.type]} ${Core.clock(next.seconds)}${nextLevel == null ? '' : `, level ${nextLevel}`}` : 'Last step');
+  text('pause', run.status === 'paused' ? 'Resume' : 'Pause');
 }
 
-function render(s) {
-  $('connect').hidden = !!S; $('disconnect').hidden = !S;
-  for (const id of ['connect', 'connectAll', 'simulate']) $(id).disabled = busy || !!S;
-  const st = s?.stats;
-  $('cadence').textContent = st ? st.cadence : '--';
-  $('elapsed').textContent = st ? `${Math.floor(st.seconds / 60)}:${String(st.seconds % 60).padStart(2, '0')}` : '--';
-  $('distance').textContent = st ? st.distance.toFixed(2) : '--';
-  $('level').textContent = s?.level ?? '--';
-
-  const access = Core.accessVerdict(view(s) || { connected: false });
-  verdict($('access'), access);
-  if (s && s.lastAccess !== access.code) { s.lastAccess = access.code; log('--', 'ACCESS ' + access.title); }
-
-  const t = s?.test, ready = !!S && s === S && access.code === 'open' && s.level !== null && !t;
-  $('raise').disabled = !ready || s.level + 2 > Core.MAX_LEVEL;
-  $('lower').disabled = !ready || s.level - 2 < Core.MIN_LEVEL;
-  $('testHint').textContent = access.code !== 'open' || !S ? ''
-    : t && !t.done ? `Asking for ${t.target}. Keep pedalling…`
-    : t ? '' : s.level === null ? 'Turn the knob one click first.'
-    : 'Pedal steadily, hands off the knob.';
-  $('question').hidden = !t?.done;
-  if (t?.done) {
-    const last = t.seen.at(-1);
-    $('reported').textContent = last === undefined ? `Reported level did not change (still ${t.before}).`
-      : `Reported level: ${t.before} to ${last}. Asked for ${t.target}.`;
-    $('ask').textContent = `Did the pedals get ${t.dir > 0 ? 'heavier' : 'lighter'}?`;
-  }
-  const load = Core.loadVerdict(s?.results || []);
-  verdict($('load'), load);
-}
-
-$('connect').onclick = () => start((f, d) => openBike(false, f, d), false);
-$('connectAll').onclick = () => start((f, d) => openBike(true, f, d), false);
-$('simulate').onclick = () => { const k = $('scenario').value; start(async f => openSim(k, f), true); };
-$('disconnect').onclick = () => end('Disconnected');
-$('raise').onclick = () => testLoad(1);
-$('lower').onclick = () => testLoad(-1);
-document.querySelectorAll('[data-felt]').forEach(b => { b.onclick = () => answer(b.dataset.felt); });
-$('clear').onclick = () => { lines.length = 0; $('log').value = ''; $('copyMsg').textContent = ''; };
-$('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(lines.join('\n')); $('copyMsg').textContent = `Copied ${lines.length} lines.`; }
-  catch { $('log').focus(); $('log').select(); $('copyMsg').textContent = 'Automatic copy was blocked. The log is selected: tap Copy in the menu.'; }
+// ---- Buttons ----
+$('connect').onclick = () => connect(false);
+$('connectHr').onclick = () => connectStrap(false);
+$('simulate').onclick = () => connect(true);
+$('pause').onclick = () => {
+  tick(); if (!ride) return;
+  ride.run.status = ride.run.status === 'paused' ? 'running' : 'paused'; last = Date.now(); saveCurrent(); paint();
 };
-setInterval(() => { if (S) render(S); }, 500);
+$('skip').onclick = () => {
+  tick(); if (!ride) return;
+  Core.skip(ride.run, ride.steps);
+  if (ride.run.status === 'done') { ride.run.status = 'paused'; return askToFinish(); }
+  beep(1040, .5); saveCurrent(); paint();
+};
+$('stop').onclick = askToFinish;
+$('saveRide').onclick = () => { if (ride) finish(); };
+$('keepRiding').onclick = () => { if (ride) startClock(); };
+twice($('discard'), () => { ride = null; store.remove('current'); view('home'); });
+function shift(by) { // moves the target from where it is now, for every step of this type
+  const step = ride.steps[ride.run.i];
+  ride.adjust[step.type] = Core.target(step, ride.adjust) + by - step.resistance;
+  why = ''; saveCurrent();
+}
+const nudge = by => { shift(by); paint(); };
+$('up').onclick = () => nudge(1); $('down').onclick = () => nudge(-1);
+$('resume').onclick = () => { ride = store.get('current', null); if (ride) startClock(); else home(); };
+$('finishOld').onclick = () => { ride = store.get('current', null); if (ride) finish(); else home(); };
+document.querySelectorAll('[data-home]').forEach(b => { b.onclick = () => view('home'); });
+$('openPaste').onclick = () => { $('json').value = ''; $('pasteErr').textContent = ''; text('copyPrompt', 'Copy prompt for Claude'); view('paste'); };
+$('copyPrompt').onclick = async () => {
+  const p = Core.prompt(startLevels(), zones);
+  try { await navigator.clipboard.writeText(p); text('copyPrompt', 'Copied'); }
+  catch { $('json').value = p; $('json').select(); $('pasteErr').textContent = 'Copy was blocked. Copy the selected text instead.'; }
+};
+$('addSession').onclick = () => {
+  const { session, errors } = Core.readSession($('json').value);
+  if (errors) { $('pasteErr').textContent = errors.slice(0, 6).join('\n'); return; }
+  if (!store.set('sessions', [...store.get('sessions', []), session])) { $('pasteErr').textContent = FULL; return; }
+  view('home');
+};
+$('openSettings').onclick = () => { $('zones').value = zones?.join(', ') ?? ''; $('levels').value = levels.join(', ');
+  $('learned').textContent = Object.entries(learned).map(([z, l]) => `${z}: level ${l.level}, learned from ${l.rides} ${l.rides === 1 ? 'ride' : 'rides'}`).join('\n');
+  paintGuided(guided); $('setErr').textContent = ''; view('settings'); };
+const paintGuided = on => { $('guided').setAttribute('aria-checked', on); $('guided').textContent = 'Guide level by heart rate: ' + (on ? 'on' : 'off'); };
+$('guided').onclick = () => paintGuided($('guided').getAttribute('aria-checked') !== 'true');
+$('saveSettings').onclick = () => {
+  const z = $('zones').value.trim() ? Core.numbers($('zones').value, 6, 60, 220, true) : undefined, l = Core.numbers($('levels').value, 4, 1, 32, false);
+  if (z === null || !l) { $('setErr').textContent = [z === null && 'Zones need six rising numbers: where Z1 to Z5 start, then your maximum.', !l && 'Levels need four whole numbers from 1 to 32.'].filter(Boolean).join('\n'); return; }
+  const g = $('guided').getAttribute('aria-checked') === 'true';
+  if (!store.set('guided', g) || !store.set('levels', l) || !store.set('zones', z ?? null)) { $('setErr').textContent = FULL; return; }
+  levels = l; zones = z ?? null; guided = g; view('home');
+};
 
 // ---- Keep the screen on, from the first tap until the page closes ----
 let awake = false;
 async function keepAwake() {
   awake = true;
-  const done = [];
-  // Bluefy's own method; true = stay awake. Not documented, so the log shows which route worked.
-  try { if (navigator.bluetooth?.setScreenDimEnabled) { await navigator.bluetooth.setScreenDimEnabled(true); done.push('bluefy ok'); } }
-  catch (e) { done.push('bluefy failed: ' + e.message); }
-  try { if (navigator.wakeLock) { await navigator.wakeLock.request('screen'); done.push('wake lock ok'); } }
-  catch (e) { done.push('wake lock failed: ' + e.message); }
-  log('--', 'keep awake: ' + (done.join(', ') || 'not supported'));
+  try { await navigator.bluetooth?.setScreenDimEnabled?.(true); } catch {} // Bluefy's own method
+  try { await navigator.wakeLock?.request('screen'); } catch {}
 }
 document.addEventListener('click', () => { if (!awake) keepAwake(); }, true);
-document.addEventListener('visibilitychange', () => { if (awake && document.visibilityState === 'visible') keepAwake(); });
-addEventListener('pagehide', () => { try { navigator.bluetooth?.setScreenDimEnabled?.(false); } catch {} });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { if (awake) keepAwake(); audio?.resume(); tick(); }
+  else if (ride) saveCurrent();
+});
+addEventListener('pagehide', () => { if (ride) saveCurrent(); try { navigator.bluetooth?.setScreenDimEnabled?.(false); } catch {} });
 
-// What this browser offers. Useful for steps 2 to 4, so it goes in the log you send back.
-log('--', 'browser: ' + JSON.stringify({ bluetooth: !!navigator.bluetooth, secure: isSecureContext, wakeLock: 'wakeLock' in navigator,
-  dimApi: !!navigator.bluetooth?.setScreenDimEnabled, share: !!navigator.share,
-  shareFit: (() => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'ride.fit')] }); } catch { return false; } })() }));
-render(null);
-if (!navigator.bluetooth) {
-  $('connect').disabled = $('connectAll').disabled = true;
-  $('status').textContent = 'Open this page in Bluefy to connect.';
-}
+setInterval(tick, 250);
+if (!navigator.bluetooth) { $('connect').disabled = $('connectHr').disabled = true; message = 'Open this page in Bluefy to connect.'; }
+view('home');
 </script>
 </body>
 </html>
